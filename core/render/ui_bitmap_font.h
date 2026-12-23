@@ -1,0 +1,273 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <cstdint>
+#include <string_view>
+
+#include "turismo/disc_reader.h"
+#include "turismo/types.h"
+
+namespace turismo::render_internal {
+
+// 5x7 bitmap font rows (5 bits wide, bit 4 = leftmost pixel, 7 rows top->bottom) for ASCII 0x20..0x7E.
+inline std::array<uint8_t, 7> glyphRows5x7(char c) {
+    const unsigned char uc = static_cast<unsigned char>(c);
+    switch (uc) {
+        case ' ': return {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+        case '!': return {0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04};
+        case '"': return {0x0A, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00};
+        case '#': return {0x0A, 0x1F, 0x0A, 0x0A, 0x1F, 0x0A, 0x00};
+        case '$': return {0x04, 0x0F, 0x14, 0x0E, 0x05, 0x1E, 0x04};
+        case '%': return {0x18, 0x19, 0x02, 0x04, 0x08, 0x13, 0x03};
+        case '&': return {0x0C, 0x12, 0x14, 0x08, 0x15, 0x12, 0x0D};
+        case '\'': return {0x04, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00};
+        case '(': return {0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02};
+        case ')': return {0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08};
+        case '*': return {0x00, 0x04, 0x15, 0x0E, 0x15, 0x04, 0x00};
+        case '+': return {0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00};
+        case ',': return {0x00, 0x00, 0x00, 0x00, 0x04, 0x04, 0x08};
+        case '-': return {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00};
+        case '.': return {0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C};
+        case '/': return {0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10};
+        case '0': return {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E};
+        case '1': return {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E};
+        case '2': return {0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F};
+        case '3': return {0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E};
+        case '4': return {0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02};
+        case '5': return {0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E};
+        case '6': return {0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E};
+        case '7': return {0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08};
+        case '8': return {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E};
+        case '9': return {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C};
+        case ':': return {0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00};
+        case ';': return {0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x04, 0x08};
+        case '<': return {0x02, 0x04, 0x08, 0x10, 0x08, 0x04, 0x02};
+        case '=': return {0x00, 0x00, 0x1F, 0x00, 0x1F, 0x00, 0x00};
+        case '>': return {0x08, 0x04, 0x02, 0x01, 0x02, 0x04, 0x08};
+        case '?': return {0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04};
+        case '@': return {0x0E, 0x11, 0x17, 0x15, 0x17, 0x10, 0x0E};
+        case 'A': return {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11};
+        case 'B': return {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E};
+        case 'C': return {0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E};
+        case 'D': return {0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C};
+        case 'E': return {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F};
+        case 'F': return {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10};
+        case 'G': return {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F};
+        case 'H': return {0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11};
+        case 'I': return {0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E};
+        case 'J': return {0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C};
+        case 'K': return {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11};
+        case 'L': return {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F};
+        case 'M': return {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11};
+        case 'N': return {0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11};
+        case 'O': return {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E};
+        case 'P': return {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10};
+        case 'Q': return {0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D};
+        case 'R': return {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11};
+        case 'S': return {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E};
+        case 'T': return {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04};
+        case 'U': return {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E};
+        case 'V': return {0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04};
+        case 'W': return {0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11};
+        case 'X': return {0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11};
+        case 'Y': return {0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04};
+        case 'Z': return {0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F};
+        case '[': return {0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E};
+        case '\\': return {0x10, 0x08, 0x08, 0x04, 0x02, 0x02, 0x01};
+        case ']': return {0x0E, 0x02, 0x02, 0x02, 0x02, 0x02, 0x0E};
+        case '^': return {0x04, 0x0A, 0x11, 0x00, 0x00, 0x00, 0x00};
+        case '_': return {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F};
+        case '`': return {0x08, 0x04, 0x02, 0x00, 0x00, 0x00, 0x00};
+        case 'a': return {0x00, 0x00, 0x0E, 0x01, 0x0F, 0x11, 0x0F};
+        case 'b': return {0x10, 0x10, 0x16, 0x19, 0x11, 0x11, 0x1E};
+        case 'c': return {0x00, 0x00, 0x0E, 0x10, 0x10, 0x11, 0x0E};
+        case 'd': return {0x01, 0x01, 0x0D, 0x13, 0x11, 0x11, 0x0F};
+        case 'e': return {0x00, 0x00, 0x0E, 0x11, 0x1F, 0x10, 0x0E};
+        case 'f': return {0x06, 0x09, 0x08, 0x1C, 0x08, 0x08, 0x08};
+        case 'g': return {0x00, 0x0F, 0x11, 0x11, 0x0F, 0x01, 0x0E};
+        case 'h': return {0x10, 0x10, 0x16, 0x19, 0x11, 0x11, 0x11};
+        case 'i': return {0x04, 0x00, 0x0C, 0x04, 0x04, 0x04, 0x0E};
+        case 'j': return {0x02, 0x00, 0x06, 0x02, 0x02, 0x12, 0x0C};
+        case 'k': return {0x10, 0x10, 0x12, 0x14, 0x18, 0x14, 0x12};
+        case 'l': return {0x0C, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E};
+        case 'm': return {0x00, 0x00, 0x1A, 0x15, 0x15, 0x11, 0x11};
+        case 'n': return {0x00, 0x00, 0x16, 0x19, 0x11, 0x11, 0x11};
+        case 'o': return {0x00, 0x00, 0x0E, 0x11, 0x11, 0x11, 0x0E};
+        case 'p': return {0x00, 0x00, 0x1E, 0x11, 0x1E, 0x10, 0x10};
+        case 'q': return {0x00, 0x00, 0x0D, 0x13, 0x0F, 0x01, 0x01};
+        case 'r': return {0x00, 0x00, 0x16, 0x19, 0x10, 0x10, 0x10};
+        case 's': return {0x00, 0x00, 0x0E, 0x10, 0x0E, 0x01, 0x1E};
+        case 't': return {0x08, 0x08, 0x1C, 0x08, 0x08, 0x09, 0x06};
+        case 'u': return {0x00, 0x00, 0x11, 0x11, 0x11, 0x13, 0x0D};
+        case 'v': return {0x00, 0x00, 0x11, 0x11, 0x11, 0x0A, 0x04};
+        case 'w': return {0x00, 0x00, 0x11, 0x11, 0x15, 0x15, 0x0A};
+        case 'x': return {0x00, 0x00, 0x11, 0x0A, 0x04, 0x0A, 0x11};
+        case 'y': return {0x00, 0x00, 0x11, 0x11, 0x0F, 0x01, 0x0E};
+        case 'z': return {0x00, 0x00, 0x1F, 0x02, 0x04, 0x08, 0x1F};
+        case '|': return {0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04};
+        case '~': return {0x00, 0x08, 0x15, 0x02, 0x00, 0x00, 0x00};
+        default:  return {0x1F, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1F};
+    }
+}
+
+inline uint32_t div255Fast(uint32_t v) {
+    const uint32_t t = v + 128u;
+    return (t + (t >> 8)) >> 8;
+}
+
+inline void blendPixelPtr(uint8_t* p, ColorRgba8 c) {
+    if (c.a == 255) {
+        p[0] = c.r;
+        p[1] = c.g;
+        p[2] = c.b;
+        p[3] = 255;
+        return;
+    }
+    const uint32_t da = p[3];
+    if (da == 0) {
+        p[0] = c.r;
+        p[1] = c.g;
+        p[2] = c.b;
+        p[3] = c.a;
+        return;
+    }
+    const uint32_t sa = c.a;
+    const uint32_t invSa = 255u - sa;
+    if (da >= 240u) {
+        const uint32_t outA = std::min<uint32_t>(255u, sa + div255Fast(da * invSa));
+        p[0] = static_cast<uint8_t>(std::min<uint32_t>(255u, div255Fast(static_cast<uint32_t>(c.r) * sa + static_cast<uint32_t>(p[0]) * invSa)));
+        p[1] = static_cast<uint8_t>(std::min<uint32_t>(255u, div255Fast(static_cast<uint32_t>(c.g) * sa + static_cast<uint32_t>(p[1]) * invSa)));
+        p[2] = static_cast<uint8_t>(std::min<uint32_t>(255u, div255Fast(static_cast<uint32_t>(c.b) * sa + static_cast<uint32_t>(p[2]) * invSa)));
+        p[3] = static_cast<uint8_t>(outA);
+        return;
+    }
+    const uint32_t daTerm = div255Fast(da * invSa);
+    const uint32_t outA = sa + daTerm;
+    p[0] = static_cast<uint8_t>(std::min<uint32_t>(255u, (static_cast<uint32_t>(c.r) * sa + static_cast<uint32_t>(p[0]) * daTerm) / outA));
+    p[1] = static_cast<uint8_t>(std::min<uint32_t>(255u, (static_cast<uint32_t>(c.g) * sa + static_cast<uint32_t>(p[1]) * daTerm) / outA));
+    p[2] = static_cast<uint8_t>(std::min<uint32_t>(255u, (static_cast<uint32_t>(c.b) * sa + static_cast<uint32_t>(p[2]) * daTerm) / outA));
+    p[3] = static_cast<uint8_t>(std::min<uint32_t>(255u, outA));
+}
+
+inline void blendPixelRgba(RgbaTexture& tex, int x, int y, ColorRgba8 c) {
+    if (x < 0 || y < 0 || x >= tex.width || y >= tex.height || c.a == 0) {
+        return;
+    }
+    const size_t idx = (static_cast<size_t>(y) * static_cast<size_t>(tex.width) + static_cast<size_t>(x)) * 4;
+    blendPixelPtr(tex.rgba.data() + idx, c);
+}
+
+inline void fillRectRgba(RgbaTexture& tex, int x, int y, int w, int h, ColorRgba8 c) {
+    if (c.a == 0) {
+        return;
+    }
+    const int x0 = std::max(0, x);
+    const int y0 = std::max(0, y);
+    const int x1 = std::min(tex.width, x + w);
+    const int y1 = std::min(tex.height, y + h);
+    if (x0 >= x1 || y0 >= y1) {
+        return;
+    }
+    const size_t rowStride = static_cast<size_t>(tex.width) * 4;
+    if (c.a == 255) {
+        for (int py = y0; py < y1; ++py) {
+            uint8_t* p = tex.rgba.data() + static_cast<size_t>(py) * rowStride + static_cast<size_t>(x0) * 4;
+            for (int px = x0; px < x1; ++px, p += 4) {
+                p[0] = c.r;
+                p[1] = c.g;
+                p[2] = c.b;
+                p[3] = 255;
+            }
+        }
+        return;
+    }
+    for (int py = y0; py < y1; ++py) {
+        uint8_t* p = tex.rgba.data() + static_cast<size_t>(py) * rowStride + static_cast<size_t>(x0) * 4;
+        for (int px = x0; px < x1; ++px, p += 4) {
+            blendPixelPtr(p, c);
+        }
+    }
+}
+
+inline void strokeRectRgba(RgbaTexture& tex, int x, int y, int w, int h, int thickness, ColorRgba8 c) {
+    fillRectRgba(tex, x, y, w, thickness, c);
+    fillRectRgba(tex, x, y + h - thickness, w, thickness, c);
+    fillRectRgba(tex, x, y, thickness, h, c);
+    fillRectRgba(tex, x + w - thickness, y, thickness, h, c);
+}
+
+inline void drawLineRgba(RgbaTexture& tex, float x0, float y0, float x1, float y1, float thickness, ColorRgba8 c) {
+    const float dx = x1 - x0;
+    const float dy = y1 - y0;
+    const int steps = std::max(1, static_cast<int>(std::ceil(std::sqrt(dx * dx + dy * dy) * 2.0f)));
+    const int half = std::max(0, static_cast<int>(std::floor(thickness * 0.5f)));
+    for (int i = 0; i <= steps; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(steps);
+        const int cx = static_cast<int>(std::lround(x0 + dx * t));
+        const int cy = static_cast<int>(std::lround(y0 + dy * t));
+        fillRectRgba(tex, cx - half, cy - half, half * 2 + 1, half * 2 + 1, c);
+    }
+}
+
+inline void drawCircleRgba(RgbaTexture& tex, int cx, int cy, int radius, ColorRgba8 fill, int borderPx = 0, ColorRgba8 border = {}) {
+    const int r2 = radius * radius;
+    const int innerR = std::max(0, radius - borderPx);
+    const int innerR2 = innerR * innerR;
+    for (int dy = -radius; dy <= radius; ++dy) {
+        for (int dx = -radius; dx <= radius; ++dx) {
+            const int d2 = dx * dx + dy * dy;
+            if (d2 <= r2) {
+                if (borderPx > 0 && d2 >= innerR2) {
+                    blendPixelRgba(tex, cx + dx, cy + dy, border);
+                } else {
+                    blendPixelRgba(tex, cx + dx, cy + dy, fill);
+                }
+            }
+        }
+    }
+}
+
+inline void drawTextRgba(RgbaTexture& tex,
+                         int x,
+                         int y,
+                         std::string_view text,
+                         int scale,
+                         ColorRgba8 color,
+                         int maxWidthPx = 0) {
+    if (scale < 1) {
+        scale = 1;
+    }
+    int curX = x;
+    int curY = y;
+    const int adv = 6 * scale;
+    const int lineH = 9 * scale;
+    for (char ch : text) {
+        if (ch == '\n') {
+            curX = x;
+            curY += lineH;
+            continue;
+        }
+        // Treat non-ASCII bytes (e.g. UTF-8 em-dash) gracefully without garbling layout.
+        if (static_cast<unsigned char>(ch) >= 0x80) {
+            continue;
+        }
+        if (maxWidthPx > 0 && (curX - x + 5 * scale) > maxWidthPx) {
+            break;
+        }
+        const auto rows = glyphRows5x7(ch);
+        for (int r = 0; r < 7; ++r) {
+            const uint8_t bits = rows[r];
+            for (int col = 0; col < 5; ++col) {
+                if ((bits & (1u << (4 - col))) != 0) {
+                    fillRectRgba(tex, curX + col * scale, curY + r * scale, scale, scale, color);
+                }
+            }
+        }
+        curX += adv;
+    }
+}
+
+}  // namespace turismo::render_internal
